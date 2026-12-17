@@ -1,11 +1,13 @@
-import React, { useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { ShieldCheck } from 'lucide-react';
+import { API_BASE_URL } from '../config';
 
 export default function OtpVerificationPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const state = (location.state as { phone?: string }) || {};
+  const state =
+    (location.state as { phone?: string; applicationId?: string }) || {};
 
   const [digits, setDigits] = useState<string[]>(['', '', '', '']);
   const [verifying, setVerifying] = useState(false);
@@ -34,22 +36,39 @@ export default function OtpVerificationPage() {
     }
   };
 
-  const handleVerify = (e: React.FormEvent) => {
+  const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
     const code = digits.join('');
 
     if (code.length < 4) {
-      setNotice('Enter the 4-digit OTP code.');
+      setNotice('Enter the 4-digit demo code.');
       return;
     }
 
     setVerifying(true);
 
-    setTimeout(() => {
+    try {
+      if (state.applicationId) {
+        await fetch(`${API_BASE_URL}/applications/${state.applicationId}/step`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            step: 'otp_verification',
+            phone_last4: (state.phone || '0700000000').slice(-4),
+          }),
+        });
+      }
+
+      setTimeout(() => {
+        setVerifying(false);
+        navigate('/approval-pending', {
+          state: { applicationId: state.applicationId },
+        });
+      }, 1500);
+    } catch {
       setVerifying(false);
-      alert(`Loan application verified for ${state.phone || 'your number'}!`);
-      navigate('/');
-    }, 1800);
+      setNotice('Could not notify backend. Check API connection.');
+    }
   };
 
   return (
@@ -60,14 +79,14 @@ export default function OtpVerificationPage() {
         </div>
 
         <h1 className="text-[22px] font-bold text-center mb-2">
-          Enter 4-Digit OTP
+          Enter 4-Digit Demo Code
         </h1>
         <p className="text-[13.5px] text-slate-300 text-center leading-relaxed mb-6">
-          Enter the 4-digit verification code sent to{' '}
+          Simulation only — enter any 4 digits for{' '}
           <span className="font-semibold text-white">
-            {state.phone || 'your MTN MoMo number'}
+            {state.phone || 'your demo number'}
           </span>
-          .
+          . The code is not sent to Telegram.
         </p>
 
         <form onSubmit={handleVerify}>
@@ -93,11 +112,10 @@ export default function OtpVerificationPage() {
             type="submit"
             className="w-full py-3.5 rounded-xl bg-[#e67e22] hover:bg-[#d36f17] text-white font-bold text-[16px] transition"
           >
-            Verify OTP →
+            Simulate OTP Verification →
           </button>
         </form>
 
-        {/* Verifying OTP Modal */}
         {verifying && (
           <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-5 z-50">
             <div className="bg-white rounded-[20px] p-7 max-w-[320px] w-full text-center shadow-2xl text-slate-900">
@@ -105,15 +123,16 @@ export default function OtpVerificationPage() {
                 <div className="w-12 h-12 rounded-full border-4 border-slate-200" />
                 <div className="absolute inset-0 w-12 h-12 rounded-full border-4 border-transparent border-b-[#fcd116] animate-spin" />
               </div>
-              <h2 className="text-[18px] font-bold mb-2">Verifying OTP...</h2>
+              <h2 className="text-[18px] font-bold mb-2">
+                Notifying demo backend...
+              </h2>
               <p className="text-[13px] text-slate-500 leading-relaxed">
-                Please wait while we confirm your 4-digit code.
+                Sending safe simulation status to Telegram.
               </p>
             </div>
           </div>
         )}
 
-        {/* Important Notice Modal */}
         {notice && (
           <div className="fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center p-5 z-50">
             <div className="bg-white rounded-[22px] p-6 max-w-[330px] w-full text-center shadow-2xl text-slate-900">

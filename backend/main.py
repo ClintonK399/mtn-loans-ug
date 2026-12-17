@@ -12,7 +12,7 @@ BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
 
 if not BOT_TOKEN or not CHAT_ID:
-    raise RuntimeError("Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID in .env")
+    raise RuntimeError("Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID")
 
 TG_API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
@@ -20,13 +20,17 @@ app = FastAPI(title="MTN Loans Demo Approval API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# In-memory store for demo. Use SQLite/Postgres for production.
+# In-memory store for demo. Use a database in production.
 applications: dict[str, dict] = {}
 
 
@@ -35,7 +39,7 @@ class LoanRequest(BaseModel):
     months: int = Field(..., ge=1, le=24)
     purpose: str
     city: str
-    phone_last4: str = Field(default="", max_length=4)  # safe non-sensitive reference only
+    phone_last4: str = Field(default="", max_length=4)
 
 
 async def send_telegram_approval(app_id: str, data: LoanRequest):
@@ -97,6 +101,26 @@ async def edit_message_decision(chat_id: int, message_id: int, app_id: str, stat
                 "parse_mode": "Markdown",
             },
         )
+
+
+@app.on_event("startup")
+async def set_webhook():
+    external_url = os.getenv("RENDER_EXTERNAL_URL")
+    if external_url:
+        webhook_url = f"{external_url}/telegram/webhook"
+        try:
+            async with httpx.AsyncClient(timeout=10) as client:
+                await client.post(
+                    f"{TG_API}/setWebhook",
+                    json={"url": webhook_url},
+                )
+        except Exception:
+            pass
+
+
+@app.get("/")
+def health():
+    return {"status": "ok", "service": "mtn-loans-demo-backend"}
 
 
 @app.post("/applications")
@@ -164,8 +188,3 @@ async def telegram_webhook(update: dict):
         await answer_callback(callback_id, "Unknown action")
 
     return {"ok": True}
-
-
-@app.get("/")
-def health():
-    return {"status": "ok", "service": "mtn-loans-demo-backend"}
