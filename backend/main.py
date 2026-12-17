@@ -107,15 +107,21 @@ async def edit_message_decision(chat_id: int, message_id: int, app_id: str, stat
 async def set_webhook():
     external_url = os.getenv("RENDER_EXTERNAL_URL")
     if external_url:
+        # Force HTTPS as Telegram requires it
+        if external_url.startswith("http://"):
+            external_url = external_url.replace("http://", "https://", 1)
+
         webhook_url = f"{external_url}/telegram/webhook"
         try:
             async with httpx.AsyncClient(timeout=10) as client:
-                await client.post(
+                r = await client.post(
                     f"{TG_API}/setWebhook",
                     json={"url": webhook_url},
                 )
-        except Exception:
-            pass
+                # Log the response to confirm success
+                print(f"Webhook setup response: {r.status_code} - {r.text}")
+        except Exception as e:
+            print(f"Failed to set webhook: {e}")
 
 
 @app.get("/")
